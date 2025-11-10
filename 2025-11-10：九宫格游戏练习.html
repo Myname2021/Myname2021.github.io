@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>九宫格游戏</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+
+        .container {
+            text-align: center;
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 32px;
+        }
+
+        .status {
+            font-size: 20px;
+            margin-bottom: 20px;
+            color: #555;
+            min-height: 30px;
+        }
+
+        .game-board {
+            display: grid;
+            grid-template-columns: repeat(3, 120px);
+            grid-template-rows: repeat(3, 120px);
+            gap: 10px;
+            margin: 20px auto;
+            background: #333;
+            padding: 10px;
+            border-radius: 10px;
+        }
+
+        .cell {
+            background: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 48px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .cell:hover:not(.disabled) {
+            background: #f0f0f0;
+            transform: scale(1.05);
+        }
+
+        .cell.user {
+            background: #4caf50;
+            color: white;
+        }
+
+        .cell.computer {
+            background: #f44336;
+            color: white;
+        }
+
+        .cell.disabled {
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+
+        .reset-btn {
+            margin-top: 20px;
+            padding: 12px 30px;
+            font-size: 18px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .reset-btn:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .win-line {
+            background: #ffd700 !important;
+            animation: pulse 0.5s ease-in-out;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>九宫格游戏</h1>
+        <div class="status" id="status">你的回合，点击格子开始游戏</div>
+        <div class="game-board" id="gameBoard"></div>
+        <button class="reset-btn" id="resetBtn">重新开始</button>
+    </div>
+
+    <script>
+        // 游戏状态
+        const board = Array(9).fill(null);
+        let currentPlayer = 'user'; // 'user' 或 'computer'
+        let gameOver = false;
+        let winCells = [];
+
+        // 初始化游戏
+        function initGame() {
+            const gameBoard = document.getElementById('gameBoard');
+            gameBoard.innerHTML = '';
+
+            for (let i = 0; i < 9; i++) {
+                const cell = document.createElement('button');
+                cell.className = 'cell';
+                cell.dataset.index = i;
+                cell.addEventListener('click', () => handleCellClick(i));
+                gameBoard.appendChild(cell);
+            }
+
+            resetGame();
+        }
+
+        // 重置游戏
+        function resetGame() {
+            board.fill(null);
+            currentPlayer = 'user';
+            gameOver = false;
+            winCells = [];
+
+            const cells = document.querySelectorAll('.cell');
+            cells.forEach(cell => {
+                cell.textContent = '';
+                cell.className = 'cell';
+                cell.disabled = false;
+            });
+
+            updateStatus('你的回合，点击格子开始游戏');
+        }
+
+        // 处理格子点击
+        function handleCellClick(index) {
+            if (gameOver || board[index] !== null || currentPlayer !== 'user') {
+                return;
+            }
+
+            // 用户下棋
+            makeMove(index, 'user');
+
+            // 检查是否获胜
+            if (checkWinner('user')) {
+                gameOver = true;
+                highlightWinCells();
+                updateStatus('🎉 恭喜！你赢了！');
+                disableAllCells();
+                return;
+            }
+
+            // 检查是否平局
+            if (board.every(cell => cell !== null)) {
+                gameOver = true;
+                updateStatus('平局！');
+                disableAllCells();
+                return;
+            }
+
+            // 电脑下棋
+            setTimeout(() => {
+                if (!gameOver) {
+                    const computerMove = getComputerMove();
+                    makeMove(computerMove, 'computer');
+
+                    // 检查电脑是否获胜
+                    if (checkWinner('computer')) {
+                        gameOver = true;
+                        highlightWinCells();
+                        updateStatus('😢 电脑赢了！');
+                        disableAllCells();
+                        return;
+                    }
+
+                    // 检查是否平局
+                    if (board.every(cell => cell !== null)) {
+                        gameOver = true;
+                        updateStatus('平局！');
+                        disableAllCells();
+                        return;
+                    }
+
+                    updateStatus('你的回合，点击格子');
+                }
+            }, 500);
+        }
+
+        // 执行下棋
+        function makeMove(index, player) {
+            board[index] = player;
+            const cell = document.querySelector(`[data-index="${index}"]`);
+
+            if (player === 'user') {
+                cell.classList.add('user');
+                cell.textContent = '✓';
+            } else {
+                cell.classList.add('computer');
+                cell.textContent = '✗';
+            }
+
+            cell.disabled = true;
+        }
+
+        // 获取电脑的移动（简单AI：优先阻止玩家，否则随机）
+        function getComputerMove() {
+            // 1. 尝试获胜
+            for (let i = 0; i < 9; i++) {
+                if (board[i] === null) {
+                    board[i] = 'computer';
+                    if (checkWinner('computer')) {
+                        board[i] = null;
+                        return i;
+                    }
+                    board[i] = null;
+                }
+            }
+
+            // 2. 阻止玩家获胜
+            for (let i = 0; i < 9; i++) {
+                if (board[i] === null) {
+                    board[i] = 'user';
+                    if (checkWinner('user')) {
+                        board[i] = null;
+                        return i;
+                    }
+                    board[i] = null;
+                }
+            }
+
+            // 3. 优先选择中心
+            if (board[4] === null) {
+                return 4;
+            }
+
+            // 4. 优先选择角落
+            const corners = [0, 2, 6, 8];
+            const availableCorners = corners.filter(i => board[i] === null);
+            if (availableCorners.length > 0) {
+                return availableCorners[Math.floor(Math.random() * availableCorners.length)];
+            }
+
+            // 5. 随机选择
+            const availableMoves = [];
+            for (let i = 0; i < 9; i++) {
+                if (board[i] === null) {
+                    availableMoves.push(i);
+                }
+            }
+            return availableMoves[Math.floor(Math.random() * availableMoves.length)];
+        }
+
+        // 检查获胜
+        function checkWinner(player) {
+            const winPatterns = [
+                [0, 1, 2], // 第一行
+                [3, 4, 5], // 第二行
+                [6, 7, 8], // 第三行
+                [0, 3, 6], // 第一列
+                [1, 4, 7], // 第二列
+                [2, 5, 8], // 第三列
+                [0, 4, 8], // 主对角线
+                [2, 4, 6]  // 副对角线
+            ];
+
+            for (const pattern of winPatterns) {
+                if (pattern.every(index => board[index] === player)) {
+                    winCells = pattern;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // 高亮获胜的格子
+        function highlightWinCells() {
+            winCells.forEach(index => {
+                const cell = document.querySelector(`[data-index="${index}"]`);
+                cell.classList.add('win-line');
+            });
+        }
+
+        // 禁用所有格子
+        function disableAllCells() {
+            const cells = document.querySelectorAll('.cell');
+            cells.forEach(cell => {
+                cell.disabled = true;
+                cell.classList.add('disabled');
+            });
+        }
+
+        // 更新状态信息
+        function updateStatus(message) {
+            document.getElementById('status').textContent = message;
+        }
+
+        // 重置按钮事件
+        document.getElementById('resetBtn').addEventListener('click', resetGame);
+
+        // 初始化游戏
+        initGame();
+    </script>
+</body>
+</html>
